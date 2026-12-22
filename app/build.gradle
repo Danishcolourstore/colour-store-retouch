@@ -11,8 +11,8 @@ android {
         applicationId "com.colourstore.retouch"
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName "1.0.2-launch-test"
+        versionCode 4
+        versionName "1.0.3-safe-import"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -44,5 +44,5 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
-    // MediaPipe temporarily removed so native library loading cannot force-close on launch
+    // MediaPipe still removed — launch and import must be reliable first
 }
