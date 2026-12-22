@@ -26,8 +26,20 @@ class MainActivity : AppCompatActivity() {
     private var showingProcessed = false
     private var intensity = 0.5f
 
-    // Lazy so MediaPipe model loading does not run during Activity construction / early onCreate
-    private val classical by lazy { ClassicalRetoucher(this) }
+    // Completely lazy — ClassicalRetoucher (and MediaPipe) is not touched until Retouch is pressed
+    private var classical: ClassicalRetoucher? = null
+
+    private fun getRetoucher(): ClassicalRetoucher? {
+        if (classical == null) {
+            try {
+                classical = ClassicalRetoucher(this)
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                Toast.makeText(this, "Retoucher init failed: ${t.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+        return classical
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,7 +53,6 @@ class MainActivity : AppCompatActivity() {
             findViewById<Button>(R.id.btnBeforeAfter).setOnClickListener { toggleBeforeAfter() }
             findViewById<Button>(R.id.btnExport).setOnClickListener { export() }
 
-            // Mode B is not implemented. Disable the control so it is not presented as functional.
             findViewById<RadioButton>(R.id.modeB).isEnabled = false
             findViewById<RadioButton>(R.id.modeA).isChecked = true
 
@@ -52,9 +63,9 @@ class MainActivity : AppCompatActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Toast.makeText(this, "Startup error: ${e.message}", Toast.LENGTH_LONG).show()
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            Toast.makeText(this, "Startup error: ${t.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -85,15 +96,19 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Import a photograph first", Toast.LENGTH_SHORT).show()
             return
         }
+        val retoucher = getRetoucher() ?: run {
+            Toast.makeText(this, "Retoucher not available", Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             processedBitmap?.recycle()
-            processedBitmap = classical.process(src, intensity)
+            processedBitmap = retoucher.process(src, intensity)
             imageView.setImageBitmap(processedBitmap)
             showingProcessed = true
             Toast.makeText(this, "Mode A classical retouch applied", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            Toast.makeText(this, "Retouch failed: ${e.message}", Toast.LENGTH_LONG).show()
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            Toast.makeText(this, "Retouch failed: ${t.message}", Toast.LENGTH_LONG).show()
         }
     }
 
