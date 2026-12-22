@@ -26,6 +26,9 @@ class MainActivity : AppCompatActivity() {
     private var showingProcessed = false
     private var intensity = 0.5f
 
+    // Created only when the user presses Auto Retouch — never on launch
+    private var classical: ClassicalRetoucher? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
@@ -49,7 +52,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
 
-            Toast.makeText(this, "App opened successfully", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "App ready — Mode A classical", Toast.LENGTH_SHORT).show()
         } catch (t: Throwable) {
             t.printStackTrace()
             Toast.makeText(this, "Startup error: ${t.message}", Toast.LENGTH_LONG).show()
@@ -109,7 +112,23 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyRetouch() {
-        Toast.makeText(this, "Retouch disabled in this safe build", Toast.LENGTH_LONG).show()
+        val src = originalBitmap ?: run {
+            Toast.makeText(this, "Import a photograph first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            if (classical == null) {
+                classical = ClassicalRetoucher(this)
+            }
+            processedBitmap?.recycle()
+            processedBitmap = classical!!.process(src, intensity)
+            imageView.setImageBitmap(processedBitmap)
+            showingProcessed = true
+            Toast.makeText(this, "Mode A classical retouch applied", Toast.LENGTH_SHORT).show()
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            Toast.makeText(this, "Retouch failed: ${t.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun toggleBeforeAfter() {
@@ -139,7 +158,7 @@ class MainActivity : AppCompatActivity() {
             }
             Toast.makeText(
                 this,
-                "Exported ${bmp.width}x${bmp.height} to\n${file.absolutePath}",
+                "Exported ${bmp.width}x${bmp.height} to\n${file.absolutePath}\n(Original unchanged)",
                 Toast.LENGTH_LONG
             ).show()
         } catch (e: Exception) {
