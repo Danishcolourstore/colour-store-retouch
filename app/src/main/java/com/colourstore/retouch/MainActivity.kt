@@ -9,7 +9,6 @@ import android.provider.MediaStore
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -27,30 +26,36 @@ class MainActivity : AppCompatActivity() {
     private var showingProcessed = false
     private var intensity = 0.5f
 
-    private val classical = ClassicalRetoucher(this)
+    // Lazy so MediaPipe model loading does not run during Activity construction / early onCreate
+    private val classical by lazy { ClassicalRetoucher(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_main)
+        try {
+            setContentView(R.layout.activity_main)
 
-        imageView = findViewById(R.id.imageView)
+            imageView = findViewById(R.id.imageView)
 
-        findViewById<Button>(R.id.btnImport).setOnClickListener { importImage() }
-        findViewById<Button>(R.id.btnRetouch).setOnClickListener { applyRetouch() }
-        findViewById<Button>(R.id.btnBeforeAfter).setOnClickListener { toggleBeforeAfter() }
-        findViewById<Button>(R.id.btnExport).setOnClickListener { export() }
+            findViewById<Button>(R.id.btnImport).setOnClickListener { importImage() }
+            findViewById<Button>(R.id.btnRetouch).setOnClickListener { applyRetouch() }
+            findViewById<Button>(R.id.btnBeforeAfter).setOnClickListener { toggleBeforeAfter() }
+            findViewById<Button>(R.id.btnExport).setOnClickListener { export() }
 
-        // Mode B is not implemented. Disable the control so it is not presented as functional.
-        findViewById<RadioButton>(R.id.modeB).isEnabled = false
-        findViewById<RadioButton>(R.id.modeA).isChecked = true
+            // Mode B is not implemented. Disable the control so it is not presented as functional.
+            findViewById<RadioButton>(R.id.modeB).isEnabled = false
+            findViewById<RadioButton>(R.id.modeA).isChecked = true
 
-        findViewById<SeekBar>(R.id.intensity).setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                intensity = progress / 100f
-            }
-            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
-        })
+            findViewById<SeekBar>(R.id.intensity).setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    intensity = progress / 100f
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(this, "Startup error: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun importImage() {
@@ -80,12 +85,16 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Import a photograph first", Toast.LENGTH_SHORT).show()
             return
         }
-        // Always Mode A. Mode B is disabled.
-        processedBitmap?.recycle()
-        processedBitmap = classical.process(src, intensity)
-        imageView.setImageBitmap(processedBitmap)
-        showingProcessed = true
-        Toast.makeText(this, "Mode A classical retouch applied", Toast.LENGTH_SHORT).show()
+        try {
+            processedBitmap?.recycle()
+            processedBitmap = classical.process(src, intensity)
+            imageView.setImageBitmap(processedBitmap)
+            showingProcessed = true
+            Toast.makeText(this, "Mode A classical retouch applied", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(this, "Retouch failed: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun toggleBeforeAfter() {
@@ -105,7 +114,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         try {
-            // Timestamped name so we never overwrite a previous export or the source.
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val dir = getExternalFilesDir(null) ?: filesDir
             val file = File(dir, "retouch_${stamp}.jpg")
