@@ -2,43 +2,44 @@
 
 Minimal offline Android app for professional-style portrait skin retouching.
 
+**Direct APK download (debug, Mode A only):**  
+https://github.com/Danishcolourstore/colour-store-retouch/releases/download/debug-13/app-debug.apk
+
+Release page: https://github.com/Danishcolourstore/colour-store-retouch/releases/tag/debug-13
+
 ## Modes
 
-- **Mode A — Classical**: MediaPipe multiclass selfie segmentation (face/body skin) + independent mathematical frequency separation + local luminance correction + edge-aware blending. No generative AI. Preserves pores, texture, Indian/Fitzpatrick IV–VI tones, identity, makeup.
-- **Mode B — Neural (ABPN)**: Placeholder for Alibaba ABPN ONNX models (Apache-2.0). Whitening stage disabled by design (`whitening_degree=0`). Not yet fully integrated; Mode A is the deliverable.
+- **Mode A — Classical** (functional in the APK): MediaPipe multiclass selfie segmentation (face skin class 3 + body skin class 2) + independent mathematical frequency separation + local luminance correction + edge-aware mask blending. No generative AI.
+- **Mode B — Neural (ABPN)**: Disabled in the UI. Not implemented. Do not treat as functional.
 
 ## Features
 
 - Import photo
-- Auto retouch
-- Toggle Mode A / Mode B
+- Auto retouch (Mode A)
 - Intensity slider
 - Before / After
-- Export
+- Export (timestamped, never overwrites source, preserves original dimensions)
 
-## Build
+## Build status
 
-GitHub Actions attempts to build a debug APK on push to main. Artifacts appear on the Actions run if the build succeeds.
+- Successful cloud compilation on GitHub Actions (run #13, commit 705d3b2).
+- Gradle 8.10.2 + JDK 17 bootstrapped in CI (no local wrapper required for the successful build).
+- MediaPipe model downloaded automatically in CI.
+- APK published to GitHub Releases.
 
-**Known build notes**: The Gradle wrapper (`gradlew`) is not yet committed. Open the project in Android Studio once to generate the wrapper, or add the wrapper files, then re-push. Model is downloaded automatically in CI.
-
-Local: Open in Android Studio or generate wrapper then `./gradlew assembleDebug`.
+**Distinction**:
+- Compilation: successful.
+- Automated testing: none beyond the build itself.
+- Physical-device testing on Samsung Galaxy S23 Ultra: not performed. Please test and report photographic results.
 
 ## Models & Licenses
 
-- MediaPipe `selfie_multiclass_256x256.tflite`: Apache-2.0 (Google). Downloaded automatically in CI from official storage; place manually in `app/src/main/assets/` for local builds.
-- ABPN / ModelScope skin retouching weights: Apache-2.0. See [aoguai/skin-retouching-onnxruntime](https://github.com/aoguai/skin-retouching-onnxruntime). Export the ONNX models yourself. Set whitening_degree=0 to disable the whitening stage.
-
-## Status (transparent)
-
-- Mode A: Classical FS + luminance implemented independently. Skin mask extraction from MediaPipe category mask is a functional placeholder (full buffer sampling needs on-device verification and refinement). Untested photographic results — please test and report.
-- Mode B: Not implemented. Requires exporting ABPN ONNX models, integrating ONNX Runtime, verifying no whitening, and constraining to skin regions. Does not block Mode A.
-- NPU / QNN: Not started (CPU only, as requested).
-- High-res / full-resolution: Basic CPU path; may be slow or OOM on very large images. No tiling yet.
-- No production MirrorAI code was modified.
+- MediaPipe `selfie_multiclass_256x256.tflite`: Apache-2.0 (Google).
+- Class indices verified: 0=background, 1=hair, 2=body skin, 3=face skin, 4=clothes, 5=others.
+- ABPN models: Apache-2.0 (not yet integrated).
 
 ## Notes
 
-Independent mathematical implementation. No AGPL code copied. No subscriptions, authentication, or cloud infrastructure.
+Independent implementation. High-resolution safety: processing is capped at ~3000 px on the long side then scaled back to original dimensions for memory safety on the S23 Ultra. Full native full-res pixel processing may still be slow.
 
-Provide real photographic before/after results after device testing so further refinement can proceed.
+No production apps were modified. No subscriptions or cloud processing in the app itself.
