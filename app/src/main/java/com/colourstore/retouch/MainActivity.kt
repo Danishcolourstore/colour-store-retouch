@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
 
-            Toast.makeText(this, "App started (MediaPipe disabled for launch test)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "App started — safe mode (no MediaPipe)", Toast.LENGTH_SHORT).show()
         } catch (t: Throwable) {
             t.printStackTrace()
             Toast.makeText(this, "Startup error: ${t.message}", Toast.LENGTH_LONG).show()
@@ -63,25 +63,54 @@ class MainActivity : AppCompatActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 1 && resultCode == RESULT_OK && data != null) {
-            val uri: Uri? = data.data
-            uri?.let {
-                contentResolver.openInputStream(it)?.use { stream ->
-                    originalBitmap?.recycle()
-                    originalBitmap = BitmapFactory.decodeStream(stream)
-                    imageView.setImageBitmap(originalBitmap)
-                    processedBitmap?.recycle()
-                    processedBitmap = null
-                    showingProcessed = false
-                    Toast.makeText(this, "Image imported", Toast.LENGTH_SHORT).show()
-                }
+        if (requestCode != 1 || resultCode != RESULT_OK || data == null) return
+
+        val uri: Uri = data.data ?: return
+        try {
+            // First pass: measure size without loading the full bitmap
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
             }
+
+            val maxSide = 3000
+            var sample = 1
+            while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) {
+                sample *= 2
+            }
+
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+
+            originalBitmap?.recycle()
+            originalBitmap = contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+
+            if (originalBitmap == null) {
+                Toast.makeText(this, "Could not decode image", Toast.LENGTH_LONG).show()
+                return
+            }
+
+            imageView.setImageBitmap(originalBitmap)
+            processedBitmap?.recycle()
+            processedBitmap = null
+            showingProcessed = false
+            Toast.makeText(
+                this,
+                "Imported ${originalBitmap!!.width}x${originalBitmap!!.height} (downsampled if needed)",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (t: Throwable) {
+            t.printStackTrace()
+            Toast.makeText(this, "Import failed: ${t.message}", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun applyRetouch() {
-        // Temporary: no MediaPipe / ClassicalRetoucher reference at all so class loading cannot crash the process
-        Toast.makeText(this, "Retouch disabled in this test build (launch-safe mode)", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Retouch still disabled in this safe build", Toast.LENGTH_LONG).show()
     }
 
     private fun toggleBeforeAfter() {
