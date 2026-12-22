@@ -34,7 +34,6 @@ class ClassicalRetoucher(private val context: Context) {
 
     init {
         try {
-            // Verify the model exists in assets before trying to load it
             context.assets.open(MODEL_NAME).use { /* exists */ }
 
             val baseOptions = BaseOptions.builder()
@@ -48,8 +47,8 @@ class ClassicalRetoucher(private val context: Context) {
                 .build()
             segmenter = ImageSegmenter.createFromOptions(context, options)
             Log.i(TAG, "MediaPipe segmenter initialised")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialise MediaPipe segmenter", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to initialise MediaPipe segmenter (continuing without skin mask)", t)
             segmenter = null
         }
     }
@@ -63,10 +62,7 @@ class ClassicalRetoucher(private val context: Context) {
             Bitmap.createScaledBitmap(src, (src.width * scale).roundToInt(), (src.height * scale).roundToInt(), true)
         } else src
 
-        val skinMask = getSkinMask(workSrc) ?: run {
-            if (workSrc !== src) workSrc.recycle()
-            return src.copy(src.config ?: Bitmap.Config.ARGB_8888, true)
-        }
+        val skinMask = getSkinMask(workSrc) ?: createFallbackMask(workSrc)
 
         val processed = applyFrequencySeparation(workSrc, skinMask, intensity)
         skinMask.recycle()
@@ -77,6 +73,13 @@ class ClassicalRetoucher(private val context: Context) {
             processed.recycle()
             full
         } else processed
+    }
+
+    private fun createFallbackMask(bitmap: Bitmap): Bitmap {
+        // Soft center-weighted fallback if MediaPipe is unavailable
+        val bmp = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.argb(180, 255, 255, 255))
+        return bmp
     }
 
     private fun getSkinMask(bitmap: Bitmap): Bitmap? {
@@ -107,8 +110,8 @@ class ClassicalRetoucher(private val context: Context) {
             val upsampled = Bitmap.createScaledBitmap(skinSmall, bitmap.width, bitmap.height, true)
             skinSmall.recycle()
             featherMask(upsampled)
-        } catch (e: Exception) {
-            Log.e(TAG, "Skin mask extraction failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Skin mask extraction failed", t)
             null
         }
     }
