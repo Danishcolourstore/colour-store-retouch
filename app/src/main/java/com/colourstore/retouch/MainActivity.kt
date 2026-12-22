@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
 
-            Toast.makeText(this, "App started — safe mode (no MediaPipe)", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "App opened successfully", Toast.LENGTH_SHORT).show()
         } catch (t: Throwable) {
             t.printStackTrace()
             Toast.makeText(this, "Startup error: ${t.message}", Toast.LENGTH_LONG).show()
@@ -67,13 +67,12 @@ class MainActivity : AppCompatActivity() {
 
         val uri: Uri = data.data ?: return
         try {
-            // First pass: measure size without loading the full bitmap
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
             }
 
-            val maxSide = 3000
+            val maxSide = 2500
             var sample = 1
             while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) {
                 sample *= 2
@@ -100,7 +99,7 @@ class MainActivity : AppCompatActivity() {
             showingProcessed = false
             Toast.makeText(
                 this,
-                "Imported ${originalBitmap!!.width}x${originalBitmap!!.height} (downsampled if needed)",
+                "Imported ${originalBitmap!!.width}x${originalBitmap!!.height}",
                 Toast.LENGTH_SHORT
             ).show()
         } catch (t: Throwable) {
@@ -110,7 +109,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyRetouch() {
-        Toast.makeText(this, "Retouch still disabled in this safe build", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Retouch disabled in this safe build", Toast.LENGTH_LONG).show()
     }
 
     private fun toggleBeforeAfter() {
