@@ -3,6 +3,7 @@ package com.colourstore.retouch
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -12,6 +13,7 @@ import android.widget.RadioButton
 import android.widget.SeekBar
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -26,7 +28,6 @@ class MainActivity : AppCompatActivity() {
     private var showingProcessed = false
     private var intensity = 0.5f
 
-    // Created only when the user presses Auto Retouch — never on launch
     private var classical: ClassicalRetoucher? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +53,7 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
 
-            Toast.makeText(this, "App ready — Mode A classical", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "App ready — EXIF orientation fix", Toast.LENGTH_SHORT).show()
         } catch (t: Throwable) {
             t.printStackTrace()
             Toast.makeText(this, "Startup error: ${t.message}", Toast.LENGTH_LONG).show()
@@ -86,15 +87,18 @@ class MainActivity : AppCompatActivity() {
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
 
-            originalBitmap?.recycle()
-            originalBitmap = contentResolver.openInputStream(uri)?.use { stream ->
+            var bmp = contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, opts)
-            }
-
-            if (originalBitmap == null) {
+            } ?: run {
                 Toast.makeText(this, "Could not decode image", Toast.LENGTH_LONG).show()
                 return
             }
+
+            // Apply EXIF orientation so the photo is upright
+            bmp = applyExifOrientation(uri, bmp)
+
+            originalBitmap?.recycle()
+            originalBitmap = bmp
 
             imageView.setImageBitmap(originalBitmap)
             processedBitmap?.recycle()
@@ -102,12 +106,46 @@ class MainActivity : AppCompatActivity() {
             showingProcessed = false
             Toast.makeText(
                 this,
-                "Imported ${originalBitmap!!.width}x${originalBitmap!!.height}",
+                "Imported ${originalBitmap!!.width}x${originalBitmap!!.height} (oriented)",
                 Toast.LENGTH_SHORT
             ).show()
         } catch (t: Throwable) {
             t.printStackTrace()
             Toast.makeText(this, "Import failed: ${t.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun applyExifOrientation(uri: Uri, bitmap: Bitmap): Bitmap {
+        return try {
+            contentResolver.openInputStream(uri)?.use { stream ->
+                val exif = ExifInterface(stream)
+                val orientation = exif.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+                val matrix = Matrix()
+                when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+                    ExifInterface.ORIENTATION_TRANSPOSE -> {
+                        matrix.postRotate(90f)
+                        matrix.preScale(-1f, 1f)
+                    }
+                    ExifInterface.ORIENTATION_TRANSVERSE -> {
+                        matrix.postRotate(270f)
+                        matrix.preScale(-1f, 1f)
+                    }
+                    else -> return bitmap
+                }
+                val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                if (rotated != bitmap) bitmap.recycle()
+                rotated
+            } ?: bitmap
+        } catch (e: Exception) {
+            bitmap
         }
     }
 
