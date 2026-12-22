@@ -26,21 +26,6 @@ class MainActivity : AppCompatActivity() {
     private var showingProcessed = false
     private var intensity = 0.5f
 
-    // Completely lazy — ClassicalRetoucher (and MediaPipe) is not touched until Retouch is pressed
-    private var classical: ClassicalRetoucher? = null
-
-    private fun getRetoucher(): ClassicalRetoucher? {
-        if (classical == null) {
-            try {
-                classical = ClassicalRetoucher(this)
-            } catch (t: Throwable) {
-                t.printStackTrace()
-                Toast.makeText(this, "Retoucher init failed: ${t.message}", Toast.LENGTH_LONG).show()
-            }
-        }
-        return classical
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
@@ -63,6 +48,8 @@ class MainActivity : AppCompatActivity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
+
+            Toast.makeText(this, "App started (MediaPipe disabled for launch test)", Toast.LENGTH_SHORT).show()
         } catch (t: Throwable) {
             t.printStackTrace()
             Toast.makeText(this, "Startup error: ${t.message}", Toast.LENGTH_LONG).show()
@@ -86,30 +73,15 @@ class MainActivity : AppCompatActivity() {
                     processedBitmap?.recycle()
                     processedBitmap = null
                     showingProcessed = false
+                    Toast.makeText(this, "Image imported", Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
     private fun applyRetouch() {
-        val src = originalBitmap ?: run {
-            Toast.makeText(this, "Import a photograph first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val retoucher = getRetoucher() ?: run {
-            Toast.makeText(this, "Retoucher not available", Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            processedBitmap?.recycle()
-            processedBitmap = retoucher.process(src, intensity)
-            imageView.setImageBitmap(processedBitmap)
-            showingProcessed = true
-            Toast.makeText(this, "Mode A classical retouch applied", Toast.LENGTH_SHORT).show()
-        } catch (t: Throwable) {
-            t.printStackTrace()
-            Toast.makeText(this, "Retouch failed: ${t.message}", Toast.LENGTH_LONG).show()
-        }
+        // Temporary: no MediaPipe / ClassicalRetoucher reference at all so class loading cannot crash the process
+        Toast.makeText(this, "Retouch disabled in this test build (launch-safe mode)", Toast.LENGTH_LONG).show()
     }
 
     private fun toggleBeforeAfter() {
@@ -119,6 +91,8 @@ class MainActivity : AppCompatActivity() {
         } else if (processedBitmap != null) {
             imageView.setImageBitmap(processedBitmap)
             showingProcessed = true
+        } else {
+            Toast.makeText(this, "No processed image yet", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -137,7 +111,7 @@ class MainActivity : AppCompatActivity() {
             }
             Toast.makeText(
                 this,
-                "Exported ${bmp.width}x${bmp.height} to\n${file.absolutePath}\n(Original unchanged)",
+                "Exported ${bmp.width}x${bmp.height} to\n${file.absolutePath}",
                 Toast.LENGTH_LONG
             ).show()
         } catch (e: Exception) {
