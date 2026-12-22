@@ -3,6 +3,7 @@ package com.colourstore.retouch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Log
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
 import com.google.mediapipe.framework.image.MPImage
@@ -12,7 +13,6 @@ import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenter
 import com.google.mediapipe.tasks.vision.imagesegmenter.ImageSegmenterResult
 import java.nio.ByteBuffer
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -25,15 +25,20 @@ class ClassicalRetoucher(private val context: Context) {
     private var segmenter: ImageSegmenter? = null
 
     companion object {
+        private const val TAG = "ClassicalRetoucher"
         private const val CLASS_BODY_SKIN = 2
         private const val CLASS_FACE_SKIN = 3
-        private const val MAX_PROCESS_LONG_SIDE = 3000 // safety for high-res memory
+        private const val MAX_PROCESS_LONG_SIDE = 3000
+        private const val MODEL_NAME = "selfie_multiclass_256x256.tflite"
     }
 
     init {
         try {
+            // Verify the model exists in assets before trying to load it
+            context.assets.open(MODEL_NAME).use { /* exists */ }
+
             val baseOptions = BaseOptions.builder()
-                .setModelAssetPath("selfie_multiclass_256x256.tflite")
+                .setModelAssetPath(MODEL_NAME)
                 .build()
             val options = ImageSegmenter.ImageSegmenterOptions.builder()
                 .setBaseOptions(baseOptions)
@@ -42,16 +47,16 @@ class ClassicalRetoucher(private val context: Context) {
                 .setOutputConfidenceMasks(false)
                 .build()
             segmenter = ImageSegmenter.createFromOptions(context, options)
+            Log.i(TAG, "MediaPipe segmenter initialised")
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Failed to initialise MediaPipe segmenter", e)
+            segmenter = null
         }
     }
 
     fun process(src: Bitmap, intensity: Float): Bitmap {
-        if (intensity <= 0.01f) return src.copy(src.config, true)
+        if (intensity <= 0.01f) return src.copy(src.config ?: Bitmap.Config.ARGB_8888, true)
 
-        // Memory-safe: work on a downsized copy if enormous, then we still return full-size by applying effect carefully.
-        // For simplicity and reliability on S23 Ultra we process at most MAX_PROCESS_LONG_SIDE and scale the result back if needed.
         val longSide = max(src.width, src.height)
         val scale = if (longSide > MAX_PROCESS_LONG_SIDE) MAX_PROCESS_LONG_SIDE.toFloat() / longSide else 1f
         val workSrc = if (scale < 1f) {
@@ -60,14 +65,13 @@ class ClassicalRetoucher(private val context: Context) {
 
         val skinMask = getSkinMask(workSrc) ?: run {
             if (workSrc !== src) workSrc.recycle()
-            return src.copy(src.config, true)
+            return src.copy(src.config ?: Bitmap.Config.ARGB_8888, true)
         }
 
         val processed = applyFrequencySeparation(workSrc, skinMask, intensity)
         skinMask.recycle()
         if (workSrc !== src) workSrc.recycle()
 
-        // Scale result back to original dimensions if we downsampled
         return if (scale < 1f) {
             val full = Bitmap.createScaledBitmap(processed, src.width, src.height, true)
             processed.recycle()
@@ -77,45 +81,36 @@ class ClassicalRetoucher(private val context: Context) {
 
     private fun getSkinMask(bitmap: Bitmap): Bitmap? {
         val seg = segmenter ?: return null
-        val mpImage: MPImage = BitmapImageBuilder(bitmap).build()
-        val result: ImageSegmenterResult = try {
-            seg.segment(mpImage)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return null
-        }
+        return try {
+            val mpImage: MPImage = BitmapImageBuilder(bitmap).build()
+            val result: ImageSegmenterResult = seg.segment(mpImage)
 
-        val categoryMp = result.categoryMask().orElse(null) ?: return null
-        val byteBuffer: ByteBuffer = try {
-            ByteBufferExtractor.extract(categoryMp)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return null
-        }
+            val categoryMp = result.categoryMask().orElse(null) ?: return null
+            val byteBuffer: ByteBuffer = ByteBufferExtractor.extract(categoryMp)
 
-        val catW = categoryMp.width
-        val catH = categoryMp.height
-        val skinSmall = Bitmap.createBitmap(catW, catH, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(catW * catH)
+            val catW = categoryMp.width
+            val catH = categoryMp.height
+            val skinSmall = Bitmap.createBitmap(catW, catH, Bitmap.Config.ARGB_8888)
+            val pixels = IntArray(catW * catH)
 
-        byteBuffer.rewind()
-        for (i in 0 until catW * catH) {
-            val cls = byteBuffer.get().toInt() and 0xFF
-            // Face skin (3) and body skin (2)
-            pixels[i] = if (cls == CLASS_FACE_SKIN || cls == CLASS_BODY_SKIN) {
-                Color.argb(255, 255, 255, 255)
-            } else {
-                Color.argb(0, 0, 0, 0)
+            byteBuffer.rewind()
+            for (i in 0 until catW * catH) {
+                val cls = byteBuffer.get().toInt() and 0xFF
+                pixels[i] = if (cls == CLASS_FACE_SKIN || cls == CLASS_BODY_SKIN) {
+                    Color.argb(255, 255, 255, 255)
+                } else {
+                    Color.argb(0, 0, 0, 0)
+                }
             }
+            skinSmall.setPixels(pixels, 0, catW, 0, 0, catW, catH)
+
+            val upsampled = Bitmap.createScaledBitmap(skinSmall, bitmap.width, bitmap.height, true)
+            skinSmall.recycle()
+            featherMask(upsampled)
+        } catch (e: Exception) {
+            Log.e(TAG, "Skin mask extraction failed", e)
+            null
         }
-        skinSmall.setPixels(pixels, 0, catW, 0, 0, catW, catH)
-
-        // Bilinear upsample to working size + simple edge feather (box blur approx)
-        val upsampled = Bitmap.createScaledBitmap(skinSmall, bitmap.width, bitmap.height, true)
-        skinSmall.recycle()
-
-        // Light edge-aware feather: blur the alpha a little so transitions are soft
-        return featherMask(upsampled)
     }
 
     private fun featherMask(mask: Bitmap): Bitmap {
@@ -159,7 +154,6 @@ class ClassicalRetoucher(private val context: Context) {
         src.getPixels(srcPixels, 0, w, 0, 0, w, h)
         mask.getPixels(maskPixels, 0, w, 0, 0, w, h)
 
-        // Low-frequency via simple box blur (3x3). High-freq = residual.
         val low = IntArray(w * h)
         for (y in 1 until h - 1) {
             for (x in 1 until w - 1) {
@@ -175,7 +169,7 @@ class ClassicalRetoucher(private val context: Context) {
             }
         }
 
-        val strength = (intensity * 0.35f).coerceIn(0f, 0.6f) // conservative, texture-preserving
+        val strength = (intensity * 0.35f).coerceIn(0f, 0.6f)
         val resPixels = IntArray(w * h)
 
         for (i in srcPixels.indices) {
@@ -196,12 +190,10 @@ class ClassicalRetoucher(private val context: Context) {
             val lg = (lowC shr 8) and 0xFF
             val lb = lowC and 0xFF
 
-            // High-frequency residual (preserves pores/texture)
             val hr = or - lr
             val hg = og - lg
             val hb = ob - lb
 
-            // Mild luminance evening on low frequency only
             val target = 128
             val corrR = (lr * (1 - blend) + target * blend).roundToInt().coerceIn(0, 255)
             val corrG = (lg * (1 - blend) + target * blend).roundToInt().coerceIn(0, 255)
