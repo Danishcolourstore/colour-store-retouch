@@ -22,15 +22,15 @@ Release page: https://github.com/Danishcolourstore/colour-store-retouch/releases
 
 ## Build status
 
-- Successful cloud compilation on GitHub Actions (run #13, commit 705d3b2).
-- Gradle 8.10.2 + JDK 17 bootstrapped in CI (no local wrapper required for the successful build).
+- Successful cloud compilation on GitHub Actions.
+- Gradle 8.10.2 + JDK 17 bootstrapped in CI.
 - MediaPipe model downloaded automatically in CI.
 - APK published to GitHub Releases.
 
 **Distinction**:
-- Compilation: successful.
+- Compilation: successful (check latest release for the force-close fix).
 - Automated testing: none beyond the build itself.
-- Physical-device testing on Samsung Galaxy S23 Ultra: not performed. Please test and report photographic results.
+- Physical-device testing on Samsung Galaxy S23 Ultra: not performed. Please test and report.
 
 ## Models & Licenses
 
@@ -40,6 +40,6 @@ Release page: https://github.com/Danishcolourstore/colour-store-retouch/releases
 
 ## Notes
 
-Independent implementation. High-resolution safety: processing is capped at ~3000 px on the long side then scaled back to original dimensions for memory safety on the S23 Ultra. Full native full-res pixel processing may still be slow.
+Independent implementation. High-resolution safety: processing is capped at ~3000 px on the long side then scaled back to original dimensions for memory safety on the S23 Ultra.
 
 No production apps were modified. No subscriptions or cloud processing in the app itself.
